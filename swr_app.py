@@ -282,7 +282,11 @@ SEQUENCES = {
         ]
     }
 
-def norm_station(name: str) -> str:    
+def norm_station(name: str) -> str:
+
+
+
+    
 return str(name).strip().upper()
 
 def get_directed_corridor_stations(origin: str, destination: str, sequences: dict):
