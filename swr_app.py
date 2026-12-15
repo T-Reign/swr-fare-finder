@@ -281,7 +281,6 @@ SEQUENCES = {
             "Cosham", "Hilsea", "Fratton", "Portsmouth & Southsea", "Portsmouth Harbour"
         ]
     }
-
     def norm_station(name: str) -> str:
     return str(name).strip().upper()
 
