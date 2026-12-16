@@ -287,72 +287,49 @@ def norm_station(name: str) -> str:
 
 
 def get_directed_corridor_stations(origin: str, destination: str, sequences: dict):
-    """
-    Returns ordered stations strictly in the travel direction from origin to destination
-    (where index of origin < index of destination in the sequence).
-    """
-    o_norm = norm_station(origin)
-    d_norm = norm_station(destination)
-    ordered = []
-    seen = set()
-    matched_routes = []
-
+    """Find either direction, preserving the requested journey order and unique stations."""
+    o_norm, d_norm = norm_station(origin), norm_station(destination)
+    ordered, seen, matched_routes = [], set(), []
     for route_name, stations in sequences.items():
-        s_norm = [norm_station(s) for s in stations]
-        if o_norm in s_norm and d_norm in s_norm:
-            i_o = s_norm.index(o_norm)
-            i_d = s_norm.index(d_norm)
-            if i_o < i_d:
-                matched_routes.append(route_name)
-                for stn in stations[i_o : i_d + 1]:
-                    key = norm_station(stn)
-                    if key not in seen:
-                        seen.add(key)
-                        ordered.append(stn)
-
+        names = [norm_station(s) for s in stations]
+        if o_norm not in names or d_norm not in names:
+            continue
+        i_o, i_d = names.index(o_norm), names.index(d_norm)
+        if i_o == i_d:
+            continue
+        step = 1 if i_o < i_d else -1
+        matched_routes.append(route_name)
+        for station in stations[i_o:i_d + step:step]:
+            key = norm_station(station)
+            if key not in seen:
+                seen.add(key)
+                ordered.append(station)
     return ordered, matched_routes
 
 
 def get_directed_neighbor_stations(origin: str, destination: str, sequences: dict):
-    """
-    Finds stations 1 stop before origin and 1 stop beyond destination strictly
-    in the travel direction (i_o < i_d).
-    """
-    o_norm = norm_station(origin)
-    d_norm = norm_station(destination)
-    before_origin = []
-    beyond_dest = []
-    seen_before = set()
-    seen_beyond = set()
-
+    """Find unique adjacent stations on either direction of each matching route."""
+    o_norm, d_norm = norm_station(origin), norm_station(destination)
+    before_origin, beyond_dest = [], []
+    seen_before, seen_beyond = set(), set()
     for route_name, stations in sequences.items():
-        s_norm = [norm_station(s) for s in stations]
-        if o_norm not in s_norm or d_norm not in s_norm:
+        names = [norm_station(s) for s in stations]
+        if o_norm not in names or d_norm not in names:
             continue
-
-        i_o = s_norm.index(o_norm)
-        i_d = s_norm.index(d_norm)
-
-        if i_o >= i_d:
+        i_o, i_d = names.index(o_norm), names.index(d_norm)
+        if i_o == i_d:
             continue
-
-        prev_idx = i_o - 1
-        next_idx = i_d + 1
-
-        if 0 <= prev_idx < len(stations):
-            cand = stations[prev_idx]
-            key = (route_name, norm_station(cand))
-            if key not in seen_before:
-                seen_before.add(key)
-                before_origin.append({"route": route_name, "station": cand})
-
-        if 0 <= next_idx < len(stations):
-            cand = stations[next_idx]
-            key = (route_name, norm_station(cand))
-            if key not in seen_beyond:
-                seen_beyond.add(key)
-                beyond_dest.append({"route": route_name, "station": cand})
-
+        step = 1 if i_o < i_d else -1
+        for index, output, seen in (
+            (i_o - step, before_origin, seen_before),
+            (i_d + step, beyond_dest, seen_beyond),
+        ):
+            if 0 <= index < len(stations):
+                station = stations[index]
+                key = norm_station(station)
+                if key not in seen:
+                    seen.add(key)
+                    output.append({"route": route_name, "station": station})
     return before_origin, beyond_dest
 
 
@@ -400,7 +377,6 @@ def build_corridor_fare_table(df: pd.DataFrame, stations: list[str], ticket_code
                     "Destination": d_stn,
                     "Fare (£)": round(float(match["FARE"]), 2),
                     "Ticket": f"{match['TICKET_TYPE_DESCRIPTION']} ({match['TICKET_CODE']})",
-                    "Route": str(match.get("ROUTE_DESCRIPTION", "N/A")).strip(),
                     "Stop Offset": stop_label,
                 }
             )
@@ -413,7 +389,6 @@ def build_corridor_fare_table(df: pd.DataFrame, stations: list[str], ticket_code
                     "Destination": d_stn,
                     "Fare (£)": None,
                     "Ticket": "No fare found",
-                    "Route": "-",
                     "Stop Offset": stop_label,
                 }
             )
@@ -783,7 +758,6 @@ elif page == "Long-Buying Finder":
                         neighbor_rows.append(
                             {
                                 "Direction": "1 Stop Before Origin",
-                                "Route": item["route"],
                                 "Journey": f"{cand_orig} → {destination}",
                                 "Candidate Fare (£)": round(cand_fare, 2),
                                 "Main Ref Fare (£)": round(ref_fare, 2),
@@ -796,7 +770,6 @@ elif page == "Long-Buying Finder":
                         neighbor_rows.append(
                             {
                                 "Direction": "1 Stop Before Origin",
-                                "Route": item["route"],
                                 "Journey": f"{cand_orig} → {destination}",
                                 "Candidate Fare (£)": None,
                                 "Main Ref Fare (£)": round(ref_fare, 2),
@@ -818,7 +791,6 @@ elif page == "Long-Buying Finder":
                         neighbor_rows.append(
                             {
                                 "Direction": "1 Stop Beyond Destination",
-                                "Route": item["route"],
                                 "Journey": f"{origin} → {cand_dest}",
                                 "Candidate Fare (£)": round(cand_fare, 2),
                                 "Main Ref Fare (£)": round(ref_fare, 2),
@@ -831,7 +803,6 @@ elif page == "Long-Buying Finder":
                         neighbor_rows.append(
                             {
                                 "Direction": "1 Stop Beyond Destination",
-                                "Route": item["route"],
                                 "Journey": f"{origin} → {cand_dest}",
                                 "Candidate Fare (£)": None,
                                 "Main Ref Fare (£)": round(ref_fare, 2),
@@ -843,10 +814,11 @@ elif page == "Long-Buying Finder":
 
                 if not neighbor_rows:
                     st.info(
-                        "No adjacent stations found in `SEQUENCES` in the travel direction for this pair."
+                        "No adjacent stations found in `SEQUENCES` for this station pair."
                     )
                 else:
-                    nb_df = pd.DataFrame(neighbor_rows)
+                    nb_df = pd.DataFrame(neighbor_rows).drop_duplicates(subset=["Direction", "Journey"], keep="first")
+                    cheaper_count = int((nb_df["Cheaper?"] == "✅ CHEAPER").sum())
 
                     def highlight_cheaper(row):
                         if row.get("Cheaper?") == "✅ CHEAPER":
@@ -875,7 +847,7 @@ elif page == "Long-Buying Finder":
 
             if not matched_routes or len(corridor_stations) < 2:
                 st.info(
-                    "Could not find a directed sequence in `SEQUENCES` where Origin appears before Destination."
+                    "Could not find a route in `SEQUENCES` containing both selected stations."
                 )
             else:
                 st.caption(f"Matched route sequence(s): **{', '.join(matched_routes)}**")
