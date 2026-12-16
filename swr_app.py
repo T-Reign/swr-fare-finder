@@ -421,6 +421,18 @@ def build_corridor_fare_table(df: pd.DataFrame, stations: list[str], ticket_code
     return pd.DataFrame(rows)
 
 
+def format_fares(table):
+    """Format currency columns for display without changing numeric values."""
+    currency_cols = [
+        col for col in table.columns
+        if "Fare (£)" in col or "Saving vs Main Ref (£)" in col
+    ]
+    return table.style.format(
+        {col: "£{:,.2f}" for col in currency_cols},
+        na_rep="-"
+    )
+
+
 df = load_data()
 
 # --- THE UI DISPLAY ---
@@ -842,7 +854,7 @@ elif page == "Long-Buying Finder":
                         return [""] * len(row)
 
                     st.dataframe(
-                        nb_df.style.apply(highlight_cheaper, axis=1),
+                        format_fares(nb_df).apply(highlight_cheaper, axis=1),
                         use_container_width=True,
                         hide_index=True,
                     )
@@ -875,14 +887,14 @@ elif page == "Long-Buying Finder":
                     tbl_from_origin = build_corridor_fare_table(
                         df, corridor_stations, table_codes, mode="from_origin"
                     )
-                    st.dataframe(tbl_from_origin, use_container_width=True, hide_index=True)
+                    st.dataframe(format_fares(tbl_from_origin), use_container_width=True, hide_index=True)
 
                 with t2_col:
                     st.markdown(f"#### From Stations Along Route to `{destination}`")
                     tbl_to_dest = build_corridor_fare_table(
                         df, corridor_stations, table_codes, mode="to_dest"
                     )
-                    st.dataframe(tbl_to_dest, use_container_width=True, hide_index=True)
+                    st.dataframe(format_fares(tbl_to_dest), use_container_width=True, hide_index=True)
     else:
         st.info("Select an Origin, Destination, and at least one Ticket Type in the sidebar.")
 
